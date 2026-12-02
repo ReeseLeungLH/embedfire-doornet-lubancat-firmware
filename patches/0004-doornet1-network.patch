@@ -1,0 +1,18 @@
+--- a/target/linux/rockchip/armv8/base-files/etc/board.d/02_network
++++ b/target/linux/rockchip/armv8/base-files/etc/board.d/02_network
+@@ -7,6 +7,7 @@
+ 	local board="$1"
+ 
+ 	case "$board" in
++	embedfire,doornet1|\
+ 	armsom,sige7|\
+ 	friendlyarm,nanopi-r2c|\
+ 	friendlyarm,nanopi-r2c-plus|\
+@@ -91,6 +92,7 @@
+ 		wan_mac=$(macaddr_generate_from_mmc_cid mmcblk1)
+ 		lan_mac=$(macaddr_add "$wan_mac" 1)
+ 		;;
++	embedfire,doornet1|\
+ 	friendlyarm,nanopi-r3s|\
+ 	friendlyarm,nanopi-r5c|\
+ 	friendlyarm,nanopi-r6c|\

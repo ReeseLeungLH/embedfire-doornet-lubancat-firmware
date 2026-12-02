@@ -1,0 +1,10 @@
+# 构建产物 / 下载缓存 / 临时文件
+build/
+dl/
+*.img
+*.img.gz
+*.o
+*.pyc
+__pycache__/
+.DS_Store
+*.log

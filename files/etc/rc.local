@@ -1,0 +1,11 @@
+#!/bin/sh
+# Put your custom commands here that should be executed once
+# the system init finished.
+
+# DoorNet1 PWM fan temperature control - background daemon
+[ -x /usr/bin/rockchip-fan.sh ] && /usr/bin/rockchip-fan.sh >/dev/null 2>&1 &
+
+# DoorNet1 boot statistics (boot count + cumulative uptime) - background daemon
+[ -x /usr/bin/rockchip-stats.sh ] && /usr/bin/rockchip-stats.sh >/dev/null 2>&1 &
+
+exit 0

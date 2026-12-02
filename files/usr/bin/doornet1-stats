@@ -1,0 +1,8 @@
+#!/bin/sh
+# Show DoorNet1 boot statistics
+STATE=/etc/doornet1-stats
+c=0; [ -f "$STATE/boot_count" ] && c=$(cat "$STATE/boot_count" 2>/dev/null)
+t=0; [ -f "$STATE/total_seconds" ] && t=$(cat "$STATE/total_seconds" 2>/dev/null)
+d=$((t / 86400)); h=$((t % 86400 / 3600)); m=$((t % 3600 / 60)); s=$((t % 60))
+echo "Boot count : $c"
+echo "Total uptime: ${d}d ${h}h ${m}m ${s}s (${t} seconds)"
