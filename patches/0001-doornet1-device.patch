@@ -1,9 +1,9 @@
 --- a/target/linux/rockchip/image/armv8.mk
 +++ b/target/linux/rockchip/image/armv8.mk
-@@ -470,6 +470,15 @@
+@@ -460,3 +460,12 @@
+   DEVICE_PACKAGES := kmod-usb-net-rtl8152
  endef
- TARGET_DEVICES += embedfire_lubancat-zero-n
- 
+ TARGET_DEVICES += xunlong_orangepi-r1-plus-lts
 +define Device/embedfire_doornet1
 +  $(Device/rk3328)
 +  BOOT_SCRIPT := doornet1
@@ -13,6 +13,3 @@
 +endef
 +TARGET_DEVICES += embedfire_doornet1
 +
- define Device/embedfire_lubancat-1
-   $(Device/rk3566)
-   DEVICE_VENDOR := EmbedFire

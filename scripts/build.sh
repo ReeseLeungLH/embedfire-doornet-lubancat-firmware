@@ -3,15 +3,11 @@
 #
 # Phases: prepare (clone v25.12.5) -> patch -> config -> compile -> package.
 # NOTE ON REPRODUCIBILITY: the delivered R1-fastboot firmware was built from a
-# locally modified U-Boot package tree (PKG_VERSION=2024.10, PKG_HASH=skip, with
-# doornet1 files injected into the tarball). This script reproduces that setup
-# from scratch. If U-Boot packaging differs from pristine OpenWrt, the script
-# installs a verified U-Boot Makefile into the package dir before building.
+# locally modified U-Boot package tree.
 #
 # Env:
 #   WORKDIR   - where to put the OpenWrt source tree (default: ./build/openwrt)
 #   JOBS      - make -j value (default: nproc)
-#   PROXY     - optional http proxy for GitHub/codeload, e.g. http://host:port
 #   SKIP_SYNC - set to 1 to reuse existing source tree
 set -e
 
@@ -21,9 +17,8 @@ JOBS="${JOBS:-$(nproc)}"
 OPENWRT_TAG="v25.12.5"
 OPENWRT_URL="https://github.com/openwrt/openwrt.git"
 
-export http_proxy="${PROXY:-$http_proxy}"
-export https_proxy="${PROXY:-$https_proxy}"
-
+# GitHub Actions runners have direct access; no proxy needed. If a proxy is
+# required, export http_proxy/https_proxy before calling this script.
 say() { echo "[build] $*"; }
 
 # ---------- 1. prepare source ----------
