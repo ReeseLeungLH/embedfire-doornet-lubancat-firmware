@@ -70,7 +70,23 @@ jobs:
           echo "Release tag: $TAG"
 
       - name: Build OpenWrt from source
-        run: ./scripts/build.sh
+        run: |
+          set +e
+          ./scripts/build.sh 2>&1 | tee /tmp/build.log
+          RC=${PIPESTATUS[0]}
+          set -e
+          if [ "$RC" -ne 0 ]; then
+            # Surface the real error via annotations (readable without admin
+            # rights on the job-logs endpoint) so failures are diagnosable.
+            echo "::group::Build failure diagnostics"
+            grep -nE 'patch failed|ERROR|Error|error:|fatal:|No such file|cannot|make.*\*\*\*|command not found|Killed' /tmp/build.log | tail -40 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            echo "::::last 30 log lines"
+            tail -30 /tmp/build.log
+            echo "::endgroup::"
+            exit "$RC"
+          fi
 
       - name: Package dated firmware
         id: pkg
