@@ -29,6 +29,16 @@ if [ ! -d "$WORKDIR/.git" ]; then
 fi
 cd "$WORKDIR"
 
+# ---------- 1b. init feeds (LuCI / WiFi drivers live here) ----------
+# A fresh clone has no package/feeds/ links. Without this, olddefconfig silently
+# drops every feed-provided symbol (luci, kmod-rtw88-8821cu, ...) and the built
+# image would lack LuCI/WiFi. The cache keeps feeds fast on rebuilds.
+if [ ! -d package/feeds/luci ]; then
+  say "updating and installing feeds"
+  ./scripts/feeds update -a
+  ./scripts/feeds install -a
+fi
+
 # ---------- 2. apply DoorNet1 source patches ----------
 say "applying DoorNet1 source patches"
 for p in "$HERE"/patches/0*.patch; do
@@ -41,7 +51,9 @@ done
 
 # DTS is auto-discovered via DEVICE_DTS = rk3328-<device-suffix>; files/ is an
 # overlay copied into the kernel source tree before build. No kernel dts Makefile
-# edit is needed.
+# edit is needed. The overlay dir does NOT exist in a pristine OpenWrt clone,
+# so create it explicitly (this was the cause of an early cloud build failure).
+mkdir -p target/linux/rockchip/files/arch/arm64/boot/dts/rockchip
 cp "$HERE/files/rk3328-doornet1.dts" \
    target/linux/rockchip/files/arch/arm64/boot/dts/rockchip/rk3328-doornet1.dts
 cp "$HERE/patches/doornet1.bootscript" target/linux/rockchip/image/doornet1.bootscript
@@ -75,13 +87,19 @@ PY
 make olddefconfig >/dev/null 2>&1
 
 # Disable relocatable kernel (RELR) - mandatory for 6.12 to boot on RK3328.
-# Applied via target/linux/rockchip/config-default so it survives olddefconfig.
+# The arch config lives in target/linux/rockchip/armv8/config-6.12 on pristine
+# OpenWrt (config-default does not exist there). Set the symbol in .config
+# AFTER olddefconfig so it is not overwritten by a later olddefconfig call.
 say "applying norelocatable kernel config"
-KC=target/linux/rockchip/config-default
-if ! grep -q '^# CONFIG_RELOCATABLE is not set' "$KC" 2>/dev/null; then
-  printf '\n# DoorNet1: 6.12 relocatable kernel hangs on RK3328\n# CONFIG_RELOCATABLE is not set\n# CONFIG_RELR is not set\n' >> "$KC"
-fi
-make olddefconfig >/dev/null 2>&1
+python3 - <<'PY'
+p='.config'
+s=open(p).read()
+s=s.replace('CONFIG_RELOCATABLE=y', '# CONFIG_RELOCATABLE is not set')
+s=s.replace('CONFIG_RELR=y', '# CONFIG_RELR is not set')
+open(p,'w').write(s)
+PY
+# Do NOT call olddefconfig after this: it would re-enable the symbols.
+grep -E 'CONFIG_RELOCATABLE|CONFIG_RELR' .config | head -4
 
 # ---------- 5. compile ----------
 say "compiling with -j$JOBS"
