@@ -53,7 +53,10 @@ cp "$HERE/patches/doornet1.bootscript" target/linux/rockchip/image/doornet1.boot
 
 # Install the verified U-Boot package Makefile (PKG_HASH=skip, doornet1 target).
 cp "$HERE/files/uboot/uboot-rockchip-Makefile" package/boot/uboot-rockchip/Makefile
-# U-Boot upstream patches kept by the modified package tree
+# Use exactly the two U-Boot patches our working tree carries. Remove any
+# stock patches from a pristine clone (they target a different source version
+# and would fail to apply), then install our verified pair.
+rm -f package/boot/uboot-rockchip/patches/*.patch
 cp "$HERE"/patches/uboot/*.patch package/boot/uboot-rockchip/patches/ 2>/dev/null || true
 
 # ---------- 3. repack U-Boot tarball (adds doornet1 defconfig/DTS, 115200) ----------

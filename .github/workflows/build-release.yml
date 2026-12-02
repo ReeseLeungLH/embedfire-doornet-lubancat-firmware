@@ -1,0 +1,104 @@
+name: Build DoorNet1 firmware (cloud) and release
+
+# 云端从源码编译 DoorNet1 OpenWrt 固件，注入增强功能，带日期发 Release。
+# 本地只维护源码/脚本/文档，不产出固件。
+#
+# 触发方式：
+#   1) 手动：Actions 页面 Run workflow（可指定 tag，留空则用当天日期 YYYYMMDD）
+#   2) 推送 tag：git tag 20261202 && git push origin 20261202
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (留空=当天日期 YYYYMMDD)'
+        required: false
+        default: ''
+  push:
+    tags:
+      - '[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]*'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: doornet1-firmware-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    env:
+      TZ: Asia/Shanghai
+      JOBS: 4
+      WORKDIR: ${{ github.workspace }}/build/openwrt
+    steps:
+      - name: Checkout source/scripts
+        uses: actions/checkout@v4
+
+      - name: Install OpenWrt build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential clang flex bison g++ gawk gcc-multilib g++-multilib \
+            gettext git libncurses5-dev libssl-dev python3 python3-setuptools \
+            rsync unzip zlib1g-dev file wget ca-certificates patch \
+            e2fsprogs dosfstools mtools
+
+      - name: Restore build cache (downloads + toolchain)
+        uses: actions/cache@v4
+        with:
+          path: |
+            build/openwrt/dl
+            build/openwrt/staging_dir
+            build/openwrt/.ccache
+          key: doornet1-${{ runner.os }}-${{ hashFiles('config/config.seed', 'patches/**', 'files/**', 'scripts/**') }}
+          restore-keys: doornet1-${{ runner.os }}-
+
+      - name: Resolve release tag/date
+        id: meta
+        run: |
+          set -eu
+          if [ -n "${{ github.event.inputs.tag }}" ]; then
+            TAG="${{ github.event.inputs.tag }}"
+          elif [ "${{ github.ref_type }}" = "tag" ]; then
+            TAG="${{ github.ref_name }}"
+          else
+            TAG="$(date +%Y%m%d)"
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "Release tag: $TAG"
+
+      - name: Build OpenWrt from source
+        run: ./scripts/build.sh
+
+      - name: Package dated firmware
+        id: pkg
+        run: |
+          set -eu
+          SYSUP=$(find "$WORKDIR/bin/targets/rockchip/armv8" \
+            -name '*doornet1*ext4-sysupgrade.img.gz' | head -1)
+          [ -n "$SYSUP" ] || { echo "no sysupgrade image"; exit 1; }
+          mkdir -p dist
+          DATESTAMP="${{ steps.meta.outputs.tag }}" \
+            ./scripts/package-firmware.sh "$SYSUP" dist
+          ART="$(find dist -name '*.img.gz' | head -1)"
+          echo "path=$ART" >> "$GITHUB_OUTPUT"
+          echo "name=$(basename "$ART")" >> "$GITHUB_OUTPUT"
+          echo "sha256=$(sha256sum "$ART" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+      - name: Create Release with dated firmware
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: DoorNet1 Firmware ${{ steps.meta.outputs.tag }}
+          body: |
+            DoorNet1 (EmbedFire, RK3328) OpenWrt v25.12.5 固件（GitHub Actions 云端编译）
+
+            内核 6.12.94（norelocatable），ext4 4G，双 LAN 192.168.1.1，控制台 115200。
+            含 LuCI / WiFi(rtw88_8821cu) / 风扇控温 / 开机统计 / urngd 快速启动 / rpcd 权限修复。
+
+            资产: ${{ steps.pkg.outputs.name }}
+            SHA256: ${{ steps.pkg.outputs.sha256 }}
+          files: ${{ steps.pkg.outputs.path }}
+          fail_on_unmatched_files: true
