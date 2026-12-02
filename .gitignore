@@ -3,6 +3,7 @@ build/
 dl/
 *.img
 *.img.gz
+!firmware/*.img.gz
 *.o
 *.pyc
 __pycache__/
