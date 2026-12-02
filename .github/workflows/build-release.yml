@@ -87,9 +87,10 @@ jobs:
           git config user.name "ci-bot"
           git config user.email "ci-bot@users.noreply.github.com"
           mkdir -p diagnostics
-          cp /tmp/build.log "diagnostics/build-${{ steps.meta.outputs.tag }}.log" 2>/dev/null
+          cp /tmp/build.log "diagnostics/build-${{ steps.meta.outputs.tag }}.txt" 2>/dev/null
           git add -f diagnostics/
           git commit -m "ci: build failure log ${{ steps.meta.outputs.tag }}" || true
+          git remote set-url origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
           git push origin HEAD:build-diagnostics || true
 
       - name: Package dated firmware
