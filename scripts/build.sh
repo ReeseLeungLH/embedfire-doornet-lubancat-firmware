@@ -25,10 +25,20 @@ export FORCE_UNSAFE_CONFIGURE=1
 say() { echo "[build] $*"; }
 
 # ---------- 1. prepare source ----------
+# A cached build/openwrt can be a non-empty directory without a valid .git
+# (partial/failed clone from an earlier run). Recreate it before cloning.
 if [ ! -d "$WORKDIR/.git" ]; then
+  if [ -d "$WORKDIR" ]; then
+    say "removing incomplete source tree at $WORKDIR"
+    rm -rf "$WORKDIR"
+  fi
   mkdir -p "$(dirname "$WORKDIR")"
   say "cloning OpenWrt $OPENWRT_TAG"
-  git clone --depth 1 --branch "$OPENWRT_TAG" "$OPENWRT_URL" "$WORKDIR"
+  git clone --depth 1 --branch "$OPENWRT_TAG" "$OPENWRT_URL" "$WORKDIR" || {
+    [ -d "$WORKDIR/.git" ] || rm -rf "$WORKDIR"
+    say "clone failed, retrying once"
+    git clone --depth 1 --branch "$OPENWRT_TAG" "$OPENWRT_URL" "$WORKDIR"
+  }
 fi
 cd "$WORKDIR"
 
