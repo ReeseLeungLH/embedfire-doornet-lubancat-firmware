@@ -1,0 +1,53 @@
+#!/bin/sh
+# DoorNet1 fixed quick-action helper.
+# This script is intentionally not a generic command runner: it accepts only
+# four named actions and never evaluates arguments from the web frontend.
+set -u
+
+action="${1:-}"
+PWM=/sys/class/pwm/pwmchip0/pwm0
+WIFI_FLAG=/tmp/doornet1-wifi.disabled
+
+case "$action" in
+  wifi-on)
+    rm -f "$WIFI_FLAG"
+    uci -q set wireless.default_radio0.disabled=0
+    uci -q commit wireless
+    wifi reload >/dev/null 2>&1 &
+    echo "WiFi enabled"
+    ;;
+  wifi-off)
+    touch "$WIFI_FLAG"
+    uci -q set wireless.default_radio0.disabled=1
+    uci -q commit wireless
+    wifi reload >/dev/null 2>&1 &
+    echo "WiFi disabled (flag: $WIFI_FLAG)"
+    ;;
+  fan-auto)
+    if [ ! -d "$PWM" ]; then
+      echo 0 > /sys/class/pwm/pwmchip0/export 2>/dev/null
+      sleep 1
+    fi
+    [ -w "$PWM/enable" ] || { echo "PWM fan not available" >&2; exit 1; }
+    echo 1 > "$PWM/enable"
+    if [ -x /usr/bin/rockchip-fan.sh ]; then
+      pkill -f '/usr/bin/rockchip-fan.sh' 2>/dev/null || true
+      /usr/bin/rockchip-fan.sh >/dev/null 2>&1 &
+    fi
+    echo "PWM fan enabled (automatic temperature control)"
+    ;;
+  fan-off)
+    if [ -w "$PWM/enable" ]; then
+      echo 0 > "$PWM/enable"
+      pkill -f '/usr/bin/rockchip-fan.sh' 2>/dev/null || true
+      echo "PWM fan disabled (must be re-enabled manually)"
+    else
+      echo "PWM fan not available" >&2
+      exit 1
+    fi
+    ;;
+  *)
+    echo "usage: $0 {wifi-on|wifi-off|fan-auto|fan-off}" >&2
+    exit 2
+    ;;
+esac

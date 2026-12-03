@@ -1,0 +1,130 @@
+#!/usr/bin/env ucode
+'use strict';
+import { popen, readfile, stat } from 'fs';
+
+/* DoorNet1 LuCI backend: reads device facts and runs fixed whitelisted actions.
+ * No user-supplied command strings are accepted by any method. */
+const ACTION_SCRIPT = '/usr/bin/doornet1-action';
+const ALLOWED_ACTIONS = [ 'wifi-on', 'wifi-off', 'fan-auto', 'fan-off' ];
+
+function shquote(s) {
+	return "'" + replace(s ?? "", "'", "'\\''") + "'";
+}
+
+function readFirst(paths) {
+	for (let p in paths) {
+		let content = readfile(p);
+		if (content != null && length(content))
+			return trim(content);
+	}
+	return null;
+}
+
+function intOrNull(value) {
+	if (value == null)
+		return null;
+	let n = int(value);
+	return isfinite(n) ? n : null;
+}
+
+function readStatFiles() {
+	let c = intOrNull(readFirst([ '/etc/doornet1-stats/boot_count' ]));
+	let t = intOrNull(readFirst([ '/etc/doornet1-stats/total_seconds' ]));
+	let b = intOrNull(readFirst([ '/etc/doornet1-stats/base_seconds' ]));
+	return {
+		boot_count: c,
+		total_seconds: t,
+		base_seconds: b,
+		live_seconds: t != null ? t + (b != null ? b : 0) : null
+	};
+}
+
+function fanStatus() {
+	let base = '/sys/class/pwm/pwmchip0/pwm0/';
+	let period = intOrNull(readFirst([ base + 'period' ]));
+	let duty = intOrNull(readFirst([ base + 'duty_cycle' ]));
+	let enabled = intOrNull(readFirst([ base + 'enable' ]));
+	let percent = (period != null && period > 0 && duty != null)
+		? int(duty * 100 / period + 0.5)
+		: null;
+	return {
+		available: stat(base + 'duty_cycle') != null,
+		period_ns: period,
+		duty_ns: duty,
+		enabled: enabled,
+		duty_percent: percent
+	};
+}
+
+function wifiStatus() {
+	let disabled = readFirst([ '/tmp/doornet1-wifi.disabled' ]);
+	let ssid = null;
+	try {
+		let fd = popen('uci -q get wireless.default_radio0.ssid 2>/dev/null');
+		ssid = trim(fd.read('all'));
+		fd.close();
+	} catch (e) {}
+	return {
+		enabled: disabled == null,
+		ssid: ssid || null,
+		band: '5g'
+	};
+}
+
+function uciBool(name, fallback) {
+	let value = null;
+	try {
+		let fd = popen('uci -q get doornet1.global.' + shquote(name) + ' 2>/dev/null');
+		value = trim(fd.read('all'));
+		fd.close();
+	} catch (e) {}
+	if (value == null || value == '')
+		return fallback;
+	return value == '1' || value == 'true' || value == 'yes';
+}
+
+const methods = {
+	status: {
+		call: function() {
+			let temp = intOrNull(readFirst([ '/sys/class/thermal/thermal_zone0/temp' ]));
+			return {
+				temperature_millic: temp,
+				temperature_c: temp != null ? int(temp / 100.0 + 0.5) / 10.0 : null,
+				fan: fanStatus(),
+				stats: readStatFiles(),
+				wifi: wifiStatus(),
+				services: {
+					fan_daemon: stat('/usr/bin/rockchip-fan.sh') != null,
+					stats_daemon: stat('/usr/bin/rockchip-stats.sh') != null,
+					action_helper: stat(ACTION_SCRIPT) != null
+				},
+				controls: {
+					wifi: uciBool('wifi_control', true),
+					fan: uciBool('fan_control', true),
+					reboot: uciBool('reboot_control', false)
+				}
+			};
+		}
+	},
+
+	action: {
+		call: function(args) {
+			let name = args?.action;
+			if (index(ALLOWED_ACTIONS, name) < 0)
+				return { ok: false, error: 'unsupported action' };
+			if (name == 'wifi-on' && !uciBool('wifi_control', true))
+				return { ok: false, error: 'action disabled by configuration' };
+			if (name == 'wifi-off' && !uciBool('wifi_control', true))
+				return { ok: false, error: 'action disabled by configuration' };
+			if ((name == 'fan-auto' || name == 'fan-off') && !uciBool('fan_control', true))
+				return { ok: false, error: 'action disabled by configuration' };
+
+			let fd = popen(ACTION_SCRIPT + ' ' + shquote(name) + ' 2>&1');
+			let output = trim(fd?.read?.('all'));
+			let rc = fd?.close?.() ?? 0;
+			return { ok: rc == 0, action: name, rc: rc, output: output || null };
+		}
+	}
+};
+
+return { 'luci.doornet1': methods };

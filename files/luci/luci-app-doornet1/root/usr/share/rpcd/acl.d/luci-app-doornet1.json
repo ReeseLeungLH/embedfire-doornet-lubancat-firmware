@@ -1,0 +1,19 @@
+{
+	"luci-app-doornet1": {
+		"description": "Grant read-only status and fixed whitelisted quick actions for DoorNet1",
+		"read": {
+			"ubus": {
+				"luci.doornet1": [ "status" ],
+				"uci": [ "get" ]
+			},
+			"uci": [ "doornet1" ]
+		},
+		"write": {
+			"ubus": {
+				"luci.doornet1": [ "action" ],
+				"uci": [ "set" ]
+			},
+			"uci": [ "doornet1" ]
+		}
+	}
+}

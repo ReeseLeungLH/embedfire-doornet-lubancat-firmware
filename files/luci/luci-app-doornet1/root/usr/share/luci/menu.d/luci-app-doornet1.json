@@ -1,0 +1,13 @@
+{
+	"admin/status/doornet1": {
+		"title": "DoorNet1",
+		"order": 15,
+		"action": {
+			"type": "view",
+			"path": "doornet1/status"
+		},
+		"depends": {
+			"acl": [ "luci-app-doornet1" ]
+		}
+	}
+}

@@ -1,0 +1,23 @@
+# Optional UCI/ucode defaults for O4 (log persistence + bounded log rotation).
+# The stock OpenWrt /etc/init.d/log (ubox/logd) reads these keys from /etc/config/system:
+#   option log_buffer_size '<KB>'  - in-memory ring shared by logd/logread (default 64 KB)
+#   option log_file '<path>'       - logread -f writes there when set
+#   option log_size '<KiB>'        - when the file exceeds this, logread renames it to <path>.old
+#                                    and opens a fresh file (single-generation rotation).
+# This fragment is documentation only. Apply it explicitly with uci commands on the
+# device, or let the offline injector merge it into /etc/config/system.
+#
+# uci commands (run on device after confirming the diag mount exists):
+#   uci set system.@system[0].log_buffer_size=64
+#   uci set system.@system[0].log_file=/mnt/diag/system.log
+#   uci set system.@system[0].log_size=256
+#   uci commit system
+#   /etc/init.d/log restart
+#
+# Notes:
+# - log_size is in KiB in this OpenWrt version (logread multiplies by 1024).
+# - /mnt/diag is the 128 MB FAT32 diagnostic partition. It must be mounted before
+#   the log service starts; if it is not mounted on your image, use a tmpfs path
+#   (e.g. /tmp/system.log) with a small size instead of writing to the SD rootfs.
+# - Do NOT configure log_ip/log_host/log_port here: remote syslog would send logs
+#   to an external host and is outside this task's scope.

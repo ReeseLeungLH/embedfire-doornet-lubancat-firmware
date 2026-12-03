@@ -1,0 +1,31 @@
+#!/bin/sh
+# Read-only boot/service audit for DoorNet1 (t5 performance work).
+# Lists rc.d services and flags optional/known-heavy ones; never changes state.
+# Safe to run on a live device or offline via 'chroot' into the extracted rootfs.
+echo "== /etc/rc.d startup services (S*) =="
+for f in /etc/rc.d/S*; do
+  [ -e "$f" ] || continue
+  name=$(basename "$f")
+  case "$name" in
+    S00urngd|*urngd*) note="KEEP - fast entropy source, required on RK3328" ;;
+    *sysctl*)         note="KEEP - applies sysctl tuning" ;;
+    *log*)            note="KEEP - logd/logread" ;;
+    *network*|*firewall*|*dropbear*|*dnsmasq*|*wpad*|*odhcpd*) note="KEEP - core LAN/AP" ;;
+    *packet_steering*) note="OPTIONAL - only useful with >1 active CPU RSS queue" ;;
+    *sysntpd*)        note="OPTIONAL - only if time sync needed (no WAN by default)" ;;
+    *uhttpd*|*rpcd*)  note="KEEP - LuCI WebUI" ;;
+    *cron*)           note="OPTIONAL - empty crontab on this device" ;;
+    *led*)            note="OPTIONAL - cosmetic" ;;
+    *gpio_switch*)    note="OPTIONAL - check hardware use before disabling" ;;
+    *) note="review before disabling" ;;
+  esac
+  printf '%-28s %s\n' "$name" "$note"
+done
+echo
+echo "== rc.local custom daemons =="
+if [ -r /etc/rc.local ]; then
+  grep -n -v '^#' /etc/rc.local | grep -v '^[[:space:]]*$' || true
+fi
+echo
+echo "== crontab =="
+(crontab -l 2>/dev/null || echo '(empty)') | sed 's/^/  /'

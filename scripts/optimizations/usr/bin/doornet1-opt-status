@@ -1,0 +1,24 @@
+#!/bin/sh
+# Read-only status snapshot for the t5 optional optimizations.
+# Prints live values only; does not modify the device.
+echo "== kernel / sysctl =="
+for k in vm.dirty_expire_centisecs vm.dirty_writeback_centisecs vm.min_free_kbytes vm.swappiness \
+net.netfilter.nf_conntrack_max net.ipv4.tcp_syncookies net.ipv4.conf.all.rp_filter; do
+v=$(sysctl -n "$k" 2>/dev/null || echo unavailable)
+printf '%-45s %s\n' "$k" "$v"
+done
+echo
+echo "== logging =="
+if command -v uci >/dev/null 2>&1; then
+echo "log_buffer_size: $(uci -q get system.@system[0].log_buffer_size || echo unset)"
+echo "log_file:        $(uci -q get system.@system[0].log_file || echo unset)"
+echo "log_size:        $(uci -q get system.@system[0].log_size || echo unset)"
+fi
+[ -f /mnt/diag/system.log ] && ls -lh /mnt/diag/system.log || echo "no persistent log at /mnt/diag/system.log"
+echo
+echo "== storage =="
+df -h / /tmp 2>/dev/null || true
+echo
+echo "== entropy / boot time =="
+cat /proc/sys/kernel/random/entropy_avail 2>/dev/null || true
+uptime 2>/dev/null || true

@@ -1,0 +1,16 @@
+#!/bin/sh
+# Optional first-boot UCI defaults for O4 (persistent log + native rotation).
+# Runs via /etc/uci-defaults on first boot only. Safe/idempotent: it only sets
+# log keys when the matching UCI option is unset, so existing configuration wins.
+# Requires /mnt/diag to be mounted before /etc/init.d/log starts; on images where
+# this is not guaranteed, leave this file uninstalled.
+[ -x /sbin/uci ] || exit 0
+
+sect=$(uci -q show system | sed -n 's/^system\.\(@system\[[0-9]*\]\)\..*/\1/p' | head -n1)
+[ -n "$sect" ] || sect='@system[0]'
+
+[ -z "$(uci -q get "system.$sect.log_buffer_size")" ] && uci set "system.$sect.log_buffer_size=64"
+[ -z "$(uci -q get "system.$sect.log_file")" ] && uci set "system.$sect.log_file=/mnt/diag/system.log"
+[ -z "$(uci -q get "system.$sect.log_size")" ] && uci set "system.$sect.log_size=256"
+uci commit system 2>/dev/null || true
+exit 0

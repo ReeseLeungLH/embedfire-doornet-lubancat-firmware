@@ -1,0 +1,10 @@
+# DoorNet1 LuCI quick-action settings.
+# Only fixed, whitelisted operations are exposed; no arbitrary shell input.
+config global 'global'
+	option title 'DoorNet1'
+	# Show the WiFi toggle button on the status page.
+	option wifi_control '1'
+	# Show the fan mode quick buttons (fan service must be installed).
+	option fan_control '1'
+	# Reserved for future use; no reboot action is exposed by this version.
+	option reboot_control '0'
