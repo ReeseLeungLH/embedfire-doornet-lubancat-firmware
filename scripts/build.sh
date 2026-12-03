@@ -19,6 +19,9 @@ OPENWRT_URL="https://github.com/openwrt/openwrt.git"
 
 # GitHub Actions runners have direct access; no proxy needed. If a proxy is
 # required, export http_proxy/https_proxy before calling this script.
+# GNU tar's configure refuses to run as root unless this is set; both GitHub
+# Actions runners and the local verification container run as root.
+export FORCE_UNSAFE_CONFIGURE=1
 say() { echo "[build] $*"; }
 
 # ---------- 1. prepare source ----------
@@ -35,8 +38,16 @@ cd "$WORKDIR"
 # image would lack LuCI/WiFi. The cache keeps feeds fast on rebuilds.
 if [ ! -d package/feeds/luci ]; then
   say "updating and installing feeds"
-  ./scripts/feeds update -a
-  ./scripts/feeds install -a
+  ok=0
+  for attempt in 1 2 3; do
+    if ./scripts/feeds update -a && ./scripts/feeds install -a; then
+      ok=1
+      break
+    fi
+    say "feed update/install failed (attempt $attempt), retrying"
+    sleep 5
+  done
+  [ "$ok" -eq 1 ] || { echo "ABORT: feeds update/install failed after 3 attempts"; exit 1; }
 fi
 
 # ---------- 2. apply DoorNet1 source patches ----------
@@ -73,7 +84,12 @@ say "repacking U-Boot tarball"
 # ---------- 4. configure ----------
 say "generating .config from config.seed"
 cp "$HERE/config/config.seed" .config
-make olddefconfig >/dev/null 2>&1
+# A raw config.seed lacks CONFIG_HAVE_DOT_CONFIG; running olddefconfig on it
+# invokes interactive menuconfig in pristine trees and hangs forever. OpenWrt
+# 25.12 has no top-level olddefconfig target, so use the supported defconfig
+# followed by oldconfig to normalize the generated config non-interactively.
+make defconfig >/dev/null 2>&1
+make oldconfig >/dev/null 2>&1
 
 # Force DoorNet1 device selection (oldconfig may reset to default device)
 python3 - <<'PY'
@@ -84,12 +100,12 @@ s=re.sub(r'^CONFIG_TARGET_rockchip_armv8_DEVICE_\w+=y$', '', s, flags=re.M)
 s += '\nCONFIG_TARGET_rockchip_armv8_DEVICE_embedfire_doornet1=y\n'
 open(p,'w').write(s)
 PY
-make olddefconfig >/dev/null 2>&1
+make oldconfig >/dev/null 2>&1
 
 # Disable relocatable kernel (RELR) - mandatory for 6.12 to boot on RK3328.
 # The arch config lives in target/linux/rockchip/armv8/config-6.12 on pristine
 # OpenWrt (config-default does not exist there). Set the symbol in .config
-# AFTER olddefconfig so it is not overwritten by a later olddefconfig call.
+# AFTER oldconfig so it is not overwritten by a later config refresh call.
 say "applying norelocatable kernel config"
 python3 - <<'PY'
 p='.config'
@@ -98,12 +114,14 @@ s=s.replace('CONFIG_RELOCATABLE=y', '# CONFIG_RELOCATABLE is not set')
 s=s.replace('CONFIG_RELR=y', '# CONFIG_RELR is not set')
 open(p,'w').write(s)
 PY
-# Do NOT call olddefconfig after this: it would re-enable the symbols.
+# Do NOT refresh config after this: it would re-enable the symbols.
 grep -E 'CONFIG_RELOCATABLE|CONFIG_RELR' .config | head -4
 
 # ---------- 5. compile ----------
 say "compiling with -j$JOBS"
-make -j"$JOBS" IGNORE_ERRORS=1
+# Do not use IGNORE_ERRORS: it hides failed packages and can produce a broken
+# image that "succeeds" without LuCI/WiFi/urngd. A cloud build must fail loudly.
+make -j"$JOBS"
 
 # ---------- 6. locate output ----------
 OUT="$(find bin/targets/rockchip/armv8 -name '*doornet1*sysupgrade.img.gz' 2>/dev/null | head -1)"

@@ -4,6 +4,7 @@ dl/
 *.img
 *.img.gz
 !firmware/*.img.gz
+!images/*.img.gz
 *.o
 *.pyc
 __pycache__/

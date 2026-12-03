@@ -82,16 +82,32 @@ jobs:
 
       - name: Save failure log to branch
         if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          set +e
+          set -euo pipefail
+          TAG="${{ steps.meta.outputs.tag }}"
+          TMP="$(mktemp -d)"
+          trap 'rm -rf "$TMP"' EXIT
+          git clone --branch build-diagnostics --single-branch \
+            "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" \
+            "$TMP/diag" 2>/dev/null || \
+          git clone --branch build/doornet1 --single-branch \
+            "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" \
+            "$TMP/diag"
+          cd "$TMP/diag"
           git config user.name "ci-bot"
           git config user.email "ci-bot@users.noreply.github.com"
           mkdir -p diagnostics
-          cp /tmp/build.log "diagnostics/build-${{ steps.meta.outputs.tag }}.txt" 2>/dev/null
-          git add -f diagnostics/
-          git commit -m "ci: build failure log ${{ steps.meta.outputs.tag }}" || true
-          git remote set-url origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
-          git push origin HEAD:build-diagnostics || true
+          if [ -s /tmp/build.log ]; then
+            cp /tmp/build.log "diagnostics/build-${TAG}.txt"
+          else
+            echo "build.sh produced no log" > "diagnostics/build-${TAG}.txt"
+          fi
+          git add -f "diagnostics/build-${TAG}.txt"
+          git commit -m "ci: build failure log ${TAG}" || echo "no new log changes"
+          git push origin "HEAD:refs/heads/build-diagnostics"
+          echo "::notice::Failure log pushed to build-diagnostics:diagnostics/build-${TAG}.txt"
 
       - name: Package dated firmware
         id: pkg

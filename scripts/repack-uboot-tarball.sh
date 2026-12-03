@@ -11,15 +11,29 @@ ROOT="${1:?usage: repack-uboot-tarball.sh <OPENWRT_ROOT>}"
 FILES="$(cd $(dirname $0)/.. && pwd)/files/uboot"
 TAR="$ROOT/dl/u-boot-2024.10.tar.bz2"
 UBDIR="u-boot-2024.10"
-MIRROR="https://mirror.cyberbits.eu/u-boot/u-boot-2024.10.tar.bz2"
+MIRRORS="
+  https://sources.openwrt.org/u-boot-2024.10.tar.bz2
+  https://downloads.openwrt.org/sources/u-boot-2024.10.tar.bz2
+  https://mirror.cyberbits.eu/u-boot/u-boot-2024.10.tar.bz2
+"
 
 [ -f "$FILES/doornet1-rk3328_defconfig" ] || { echo "ABORT: defconfig missing"; exit 1; }
 
-# 1. fetch pristine tarball if needed
+# 1. fetch pristine tarball if needed (OpenWrt source mirrors first)
 if [ ! -f "$TAR" ]; then
   mkdir -p "$ROOT/dl"
-  echo "downloading pristine u-boot tarball from $MIRROR"
-  curl -fL -o "$TAR" "$MIRROR"
+  ok=0
+  for url in $MIRRORS; do
+    echo "downloading pristine u-boot tarball from $url"
+    if curl -fL --retry 3 --retry-delay 2 --connect-timeout 20 -o "$TAR.tmp" "$url" \
+       && tar -tjf "$TAR.tmp" >/dev/null 2>&1; then
+      mv "$TAR.tmp" "$TAR"
+      ok=1
+      break
+    fi
+    rm -f "$TAR.tmp"
+  done
+  [ "$ok" -eq 1 ] || { echo "ABORT: failed to download u-boot tarball"; exit 1; }
 fi
 tar -tjf "$TAR" >/dev/null 2>&1 || { echo "ABORT: bad tarball"; exit 1; }
 
