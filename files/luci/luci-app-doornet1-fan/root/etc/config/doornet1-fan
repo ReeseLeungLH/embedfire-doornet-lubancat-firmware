@@ -1,0 +1,7 @@
+# DoorNet1 independent fan control configuration.
+# Only fixed, whitelisted operations are exposed; no arbitrary shell input.
+config global 'global'
+	option enabled '1'
+	# temperature thresholds in millidegrees Celsius: above 65C=100%, >60C=70%,
+	# >50C=50%, >40C=20%, otherwise 0%.
+	option poll_interval '30'
