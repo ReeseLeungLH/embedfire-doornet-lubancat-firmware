@@ -50,6 +50,8 @@ inject_data "$F/etc/rc.local"        /etc/rc.local
 # --- independent fan-control LuCI app (branch fuction/fan-control) ---
 FAN="$F/luci/luci-app-doornet1-fan"
 if [ -d "$FAN" ]; then
+  # debugfs cannot create parent directories implicitly; ensure the view dir exists
+  echo "mkdir /www/luci-static/resources/view/doornet1" >> "$cmdfile"
   inject_exec "$FAN/root/usr/bin/doornet1-fan-action" /usr/bin/doornet1-fan-action
   inject_data "$FAN/root/etc/config/doornet1-fan" /etc/config/doornet1-fan
   inject_data "$FAN/root/usr/share/luci/menu.d/luci-app-doornet1-fan.json" /usr/share/luci/menu.d/luci-app-doornet1-fan.json
@@ -68,8 +70,9 @@ fi
 if [ -f "$F/etc/init.d/urngd" ]; then
   inject_exec "$F/etc/init.d/urngd" /etc/init.d/urngd
 fi
-# rc.d symlink: argument order is (link_path, target)
-echo "symlink /etc/rc.d/S00urngd ../init.d/urngd" >> "$cmdfile"
+# NOTE: config.seed enables CONFIG_PACKAGE_urngd=y, so the compiled rootfs
+# already ships /etc/rc.d/S00urngd -> ../init.d/urngd. Re-creating it here
+# leaves an unattached inode in debugfs, so we do NOT symlink it again.
 
 # --- LuCI rpcd permission fix (prevent getFeatures -32000) ---
 echo "sif /usr/share/rpcd/ucode/luci mode 0100755" >> "$cmdfile"
