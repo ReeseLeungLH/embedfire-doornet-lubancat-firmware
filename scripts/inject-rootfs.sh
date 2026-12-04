@@ -1,6 +1,7 @@
 #!/bin/sh
 # Inject DoorNet1 extras (WiFi default-on, PWM fan control, boot stats, urngd autostart,
-# LuCI rpcd permission fix) into a built ext4 rootfs partition image.
+# LuCI rpcd permission fix, and the independent fan-control LuCI app)
+# into a built ext4 rootfs partition image.
 #
 # This is the "post-build" step of the fastboot firmware. It operates on a raw ext4
 # partition image using debugfs, so the kernel/bootchain stay byte-identical.
@@ -45,6 +46,19 @@ inject_exec "$F/usr/bin/doornet1-stats"   /usr/bin/doornet1-stats
 # --- config + rc.local ---
 inject_data "$F/etc/config/wireless" /etc/config/wireless
 inject_data "$F/etc/rc.local"        /etc/rc.local
+
+# --- independent fan-control LuCI app (branch fuction/fan-control) ---
+FAN="$F/luci/luci-app-doornet1-fan"
+if [ -d "$FAN" ]; then
+  inject_exec "$FAN/root/usr/bin/doornet1-fan-action" /usr/bin/doornet1-fan-action
+  inject_data "$FAN/root/etc/config/doornet1-fan" /etc/config/doornet1-fan
+  inject_data "$FAN/root/usr/share/luci/menu.d/luci-app-doornet1-fan.json" /usr/share/luci/menu.d/luci-app-doornet1-fan.json
+  inject_data "$FAN/root/usr/share/rpcd/acl.d/luci-app-doornet1-fan.json" /usr/share/rpcd/acl.d/luci-app-doornet1-fan.json
+  # ucode backend MUST NOT be world writable, otherwise rpcd ignores it
+  inject_exec "$FAN/root/usr/share/rpcd/ucode/luci.doornet1-fan" /usr/share/rpcd/ucode/luci.doornet1-fan
+  echo "sif /usr/share/rpcd/acl.d/luci-app-doornet1-fan.json mode 0100644" >> "$cmdfile"
+  inject_data "$FAN/htdocs/luci-static/resources/view/doornet1/fan.js" /www/luci-static/resources/view/doornet1/fan.js
+fi
 
 # --- urngd (if built into the image by config.seed, autostart link is enough;
 #     else copy a prebuilt binary via URNGB_BIN env var) ---

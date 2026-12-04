@@ -1,0 +1,42 @@
+#!/bin/sh
+# DoorNet1 independent fan-control action helper.
+# Accepts only fixed named actions; never evaluates arguments from the web frontend.
+set -u
+
+action="${1:-}"
+PWM=/sys/class/pwm/pwmchip0/pwm0
+DAEMON=/usr/bin/rockchip-fan.sh
+
+ensure_export() {
+  [ -d "$PWM" ] || { echo 0 > /sys/class/pwm/pwmchip0/export 2>/dev/null; sleep 1; }
+  [ -w "$PWM/enable" ] || { echo "PWM fan not available" >&2; exit 1; }
+}
+
+case "$action" in
+  fan-auto)
+    ensure_export
+    echo 1 > "$PWM/enable"
+    if [ -x "$DAEMON" ]; then
+      pkill -f "$DAEMON" 2>/dev/null || true
+      "$DAEMON" >/dev/null 2>&1 &
+    fi
+    echo "PWM fan enabled (automatic temperature control)"
+    ;;
+  fan-off)
+    ensure_export
+    echo 0 > "$PWM/enable"
+    pkill -f "$DAEMON" 2>/dev/null || true
+    echo "PWM fan disabled (must be re-enabled manually)"
+    ;;
+  fan-full)
+    ensure_export
+    echo 1 > "$PWM/enable"
+    pkill -f "$DAEMON" 2>/dev/null || true
+    echo 40000 > "$PWM/duty_cycle"
+    echo "PWM fan set to full speed (100%); automatic control paused"
+    ;;
+  *)
+    echo "usage: $0 {fan-auto|fan-off|fan-full}" >&2
+    exit 2
+    ;;
+esac

@@ -1,0 +1,13 @@
+{
+	"admin/status/doornet1-fan": {
+		"title": "Fan Control",
+		"order": 16,
+		"action": {
+			"type": "view",
+			"path": "doornet1/fan"
+		},
+		"depends": {
+			"acl": [ "luci-app-doornet1-fan" ]
+		}
+	}
+}

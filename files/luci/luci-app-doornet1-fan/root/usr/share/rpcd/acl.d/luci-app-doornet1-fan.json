@@ -1,0 +1,19 @@
+{
+	"luci-app-doornet1-fan": {
+		"description": "Grant read-only fan status and fixed whitelisted fan actions for DoorNet1",
+		"read": {
+			"ubus": {
+				"luci.doornet1-fan": [ "status" ],
+				"uci": [ "get" ]
+			},
+			"uci": [ "doornet1-fan" ]
+		},
+		"write": {
+			"ubus": {
+				"luci.doornet1-fan": [ "action" ],
+				"uci": [ "set" ]
+			},
+			"uci": [ "doornet1-fan" ]
+		}
+	}
+}

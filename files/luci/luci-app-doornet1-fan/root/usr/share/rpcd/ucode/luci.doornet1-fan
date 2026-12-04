@@ -1,0 +1,70 @@
+#!/usr/bin/env ucode
+'use strict';
+import { popen, readfile, stat } from 'fs';
+
+/* DoorNet1 independent fan-control LuCI backend.
+ * Reads local device state and runs only a fixed whitelist of fan actions.
+ * No user-supplied command strings are accepted by any method. */
+const ACTION_SCRIPT = '/usr/bin/doornet1-fan-action';
+const ALLOWED_ACTIONS = [ 'fan-auto', 'fan-off', 'fan-full' ];
+const PERIOD_NS = 40000;
+
+function intOrNull(value) {
+	if (value == null)
+		return null;
+	let n = int(value);
+	return isfinite(n) ? n : null;
+}
+
+function readFirst(paths) {
+	for (let p in paths) {
+		let content = readfile(p);
+		if (content != null && length(content))
+			return trim(content);
+	}
+	return null;
+}
+
+function fanStatus() {
+	let base = '/sys/class/pwm/pwmchip0/pwm0/';
+	let period = intOrNull(readFirst([ base + 'period' ]));
+	let duty = intOrNull(readFirst([ base + 'duty_cycle' ]));
+	let enabled = intOrNull(readFirst([ base + 'enable' ]));
+	let temp = intOrNull(readFirst([ '/sys/class/thermal/thermal_zone0/temp' ]));
+	let percent = (period != null && period > 0 && duty != null)
+		? int(duty * 100 / period + 0.5)
+		: null;
+	return {
+		available: stat(base + 'duty_cycle') != null,
+		period_ns: period,
+		duty_ns: duty,
+		enabled: enabled,
+		duty_percent: percent,
+		temperature_millic: temp,
+		temperature_c: temp != null ? int(temp / 100.0 + 0.5) / 10.0 : null,
+		daemon: stat('/usr/bin/rockchip-fan.sh') != null
+	};
+}
+
+const methods = {
+	status: {
+		call: function() {
+			return { fan: fanStatus() };
+		}
+	},
+
+	action: {
+		call: function(args) {
+			let name = args?.action;
+			if (index(ALLOWED_ACTIONS, name) < 0)
+				return { ok: false, error: 'unsupported action' };
+
+			let fd = popen(ACTION_SCRIPT + ' ' + name + ' 2>&1');
+			let output = trim(fd?.read?.('all'));
+			let rc = fd?.close?.() ?? 0;
+			return { ok: rc == 0, action: name, rc: rc, output: output || null };
+		}
+	}
+};
+
+return { 'luci.doornet1-fan': methods };
